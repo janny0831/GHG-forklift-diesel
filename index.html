@@ -225,7 +225,7 @@ $('btnRead').onclick = function () {
   var t0 = Date.now();
   prep(picked).then(function (p) {
     if (!p) throw new Error('這張照片的格式讀不了，請改用「拍照」，或選 JPG、PNG 的照片。');
-    msg('readMsg', 'AI 辨識中，大約 10 到 20 秒，請不要關掉畫面…');
+    msg('readMsg', 'AI 辨識中，大約 30 到 60 秒，請不要關掉畫面…');
     lastFull = p.full;
     return call('recognize', { full: p.full, thumb: p.thumb, parts: p.parts, year: Number($('year').value) || undefined });
   }).then(function (d) {
