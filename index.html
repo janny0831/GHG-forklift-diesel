@@ -163,6 +163,25 @@ button:not(.ghost):not(.red),a.btn:not(.ghost){background:linear-gradient(135deg
 <div class="row"><button id="btnNext">再傳下一張</button></div>
 </section>
 
+<section class="card" id="gCard">
+<h2>油桶格數照片（年初、年底各一張）</h2>
+<p class="hint">每年年初、年底各拍一張油桶的格數當佐證。請連刻度一起拍清楚，旁邊放一張寫了日期的紙。每個位置只能傳一次，傳錯要更換請聯絡管理部。</p>
+<div class="row" style="margin-bottom:10px">
+<label>年度（西元）<input type="number" id="gYear" style="width:96px"></label>
+<label>要傳哪一張 <select id="gKind"><option value="年初">年初</option><option value="年底">年底</option></select></label>
+</div>
+<p class="hint" id="gState">讀取中…</p>
+<div class="drop" id="gName">還沒有選照片</div>
+<div class="row" style="margin-top:12px">
+<button id="gCam">拍照</button>
+<button class="ghost" id="gPick">選擇照片</button>
+<button id="gUp" disabled>上傳這張照片</button>
+</div>
+<input type="file" id="gFileCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="gFilePick" accept="image/*" hidden>
+<p class="msg" id="gMsg"></p>
+</section>
+
 </main>
 </div>
 <section class="guide" id="guide">
@@ -225,7 +244,7 @@ $('btnRead').onclick = function () {
   var t0 = Date.now();
   prep(picked).then(function (p) {
     if (!p) throw new Error('這張照片的格式讀不了，請改用「拍照」，或選 JPG、PNG 的照片。');
-    msg('readMsg', 'AI 辨識中，大約 30 到 60 秒，請不要關掉畫面…');
+    msg('readMsg', 'AI 辨識中，大約 10 到 20 秒，請不要關掉畫面…');
     lastFull = p.full;
     return call('recognize', { full: p.full, thumb: p.thumb, parts: p.parts, year: Number($('year').value) || undefined });
   }).then(function (d) {
@@ -318,6 +337,47 @@ $('btnAdd').onclick = function () {
   }).catch(function (e) { msg('addMsg', e.message, true); $('btnAdd').disabled = false; });
 };
 $('btnNext').onclick = function () { $('doneCard').hidden = true; window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+/* ---- 油桶格數照片（年初／年底各一張） ---- */
+var gPicked = null, gHave = { start: '', end: '' };
+$('gYear').value = new Date().getFullYear();
+function gRefresh() {
+  var y = Number($('gYear').value);
+  if (!y) { $('gState').textContent = '請輸入年度'; return Promise.resolve(); }
+  $('gState').textContent = '讀取中…';
+  return call('gcheck', { year: y }).then(function (d) {
+    gHave = { start: d.start, end: d.end };
+    $('gState').textContent = y + ' 年　年初：' + (d.start ? '已上傳（' + d.start.slice(0, 10) + '）' : '還沒上傳') + '　年底：' + (d.end ? '已上傳（' + d.end.slice(0, 10) + '）' : '還沒上傳');
+    gBtn();
+  }).catch(function (e) { $('gState').textContent = e.message; });
+}
+function gBtn() {
+  var done = $('gKind').value === '年初' ? gHave.start : gHave.end;
+  $('gUp').disabled = !gPicked || !!done;
+  if (done) msg('gMsg', $('gYear').value + ' 年的' + $('gKind').value + '照片已經上傳過了，不能再傳。', true); else msg('gMsg', '');
+}
+function gSet(f) { if (!f) return; gPicked = f; $('gName').textContent = '已選：' + f.name; gBtn(); }
+$('gCam').onclick = function () { $('gFileCam').click(); };
+$('gPick').onclick = function () { $('gFilePick').click(); };
+$('gFileCam').onchange = function () { gSet($('gFileCam').files[0]); };
+$('gFilePick').onchange = function () { gSet($('gFilePick').files[0]); };
+$('gYear').onchange = function () { gRefresh(); };
+$('gKind').onchange = gBtn;
+$('gUp').onclick = function () {
+  if (!gPicked) return;
+  var y = Number($('gYear').value), k = $('gKind').value;
+  if (!confirm('確定要上傳 ' + y + ' 年的「' + k + '」照片嗎？傳了之後不能自己更換。')) return;
+  $('gUp').disabled = true; msg('gMsg', '上傳中…');
+  prep(gPicked).then(function (p) {
+    if (!p) throw new Error('這張照片的格式讀不了，請改用「拍照」，或選 JPG、PNG 的照片。');
+    return call('gadd', { year: y, kind: k, full: p.full });
+  }).then(function (d) {
+    gHave = { start: d.start, end: d.end }; gPicked = null; $('gName').textContent = '還沒有選照片';
+    msg('gMsg', '已上傳 ' + y + ' 年的' + k + '照片。');
+    return gRefresh().then(function () { msg('gMsg', '已上傳 ' + y + ' 年的' + k + '照片。'); });
+  }).catch(function (e) { msg('gMsg', e.message, true); gBtn(); });
+};
+gRefresh();
 
 /* ---- 加油單 ---- */
 var vmeta = null, vTimer = null, lastFull = null;
