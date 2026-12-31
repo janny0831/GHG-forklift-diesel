@@ -231,7 +231,7 @@ function rawCall(action, payload) {
 function call(action, payload) {
   if (action === 'login') {
     return rawCall('login', Object.assign({ deviceId: getDeviceId() }, payload))
-      .then(function (j) { if (!j.ok) throw new Error(j.error); setGateToken(j.data.gateToken); return j.data; });
+      .then(function (j) { if (!j.ok) throw new Error(j.error); if (j.data.gateToken) setGateToken(j.data.gateToken); return j.data; });
   }
   var body = Object.assign({ deviceId: getDeviceId(), gateToken: getGateToken() }, payload);
   return rawCall(action, body).then(function (j) {
