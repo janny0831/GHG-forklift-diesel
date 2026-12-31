@@ -90,9 +90,18 @@ button:not(.ghost):not(.red),a.btn:not(.ghost){background:linear-gradient(135deg
 @media(max-width:920px) and (max-height:700px){#charCanvas{width:90px}.bubble{font-size:11.5px;max-width:146px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<style>.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:10px 0}.vgrid label{font-weight:700;font-size:14px;display:block}.vgrid input{width:100%;margin-top:4px}#vInfo{font-weight:700}</style>
+<style>.vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:10px 0}.vgrid label{font-weight:700;font-size:14px;display:block}.vgrid input{width:100%;margin-top:4px}#vInfo{font-weight:700}
+#gateOverlay{position:fixed;inset:0;z-index:9999;background:rgba(10,20,35,.92);display:flex;align-items:center;justify-content:center;padding:20px}
+#gateOverlay .gatebox{background:var(--card);border-radius:14px;padding:28px 24px;max-width:320px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+#gateOverlay h2{margin:0 0 4px;font-size:20px}
+#gateOverlay p{margin:0 0 16px;color:var(--sub);font-size:14px}
+#gateOverlay input{width:100%;margin-bottom:12px;padding:10px;font-size:16px}
+#gateOverlay button{width:100%;padding:12px;font-size:16px}
+#gateOverlay .gateErr{color:var(--bad);font-weight:600;min-height:20px;margin:10px 0 0;font-size:14px}
+</style>
 </head>
 <body>
+<div id="gateOverlay" style="display:none"><div class="gatebox"><h2>大量科技</h2><p>請輸入進入密碼</p><input type="password" id="gatePw" placeholder="密碼" autocomplete="off"><button id="gateBtn">進入</button><p class="gateErr" id="gateErr"></p></div></div>
 <div id="intro" title="點一下跳過"><div class="scene"></div><div class="veil"></div><h2>大量科技</h2><p>範疇 1 · 堆高機柴油</p></div>
 <div class="shade"></div>
 <nav><div class="logo">大量科技 <span>ESG</span></div><div class="navtag">SCOPE 1 · 堆高機柴油盤查</div></nav>
@@ -200,13 +209,50 @@ var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 var picked = null, meta = null, pending = [], sureBad = false, timer = null, seq = 0;
 
-function call(action, payload) {
+/* ---- 進入密碼：這台裝置登入成功過就長期記住，密碼沒改就不用一直重打 ---- */
+function getDeviceId() {
+  try {
+    var id = localStorage.getItem('dieselDeviceId');
+    if (!id) { id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); localStorage.setItem('dieselDeviceId', id); }
+    return id;
+  } catch (e) { return window.__memDevId || (window.__memDevId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12)); }
+}
+function getGateToken() { try { return localStorage.getItem('dieselGateLong_v1') || ''; } catch (e) { return window.__memToken || ''; } }
+function setGateToken(t) { try { localStorage.setItem('dieselGateLong_v1', t || ''); } catch (e) { window.__memToken = t || ''; } }
+function showGate(err) { $('gateOverlay').style.display = 'flex'; $('gateErr').textContent = err || ''; }
+function hideGate() { $('gateOverlay').style.display = 'none'; $('gateErr').textContent = ''; }
+
+function rawCall(action, payload) {
   if (/貼上/.test(API)) return Promise.reject(new Error('還沒設定後端網址'));
   return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: action }, payload)) })
     .then(function (r) { return r.json(); })
-    .catch(function () { throw new Error('連不到系統，請稍後再試'); })
-    .then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; });
+    .catch(function () { throw new Error('連不到系統，請稍後再試'); });
 }
+function call(action, payload) {
+  if (action === 'login') {
+    return rawCall('login', Object.assign({ deviceId: getDeviceId() }, payload))
+      .then(function (j) { if (!j.ok) throw new Error(j.error); setGateToken(j.data.gateToken); return j.data; });
+  }
+  var body = Object.assign({ deviceId: getDeviceId(), gateToken: getGateToken() }, payload);
+  return rawCall(action, body).then(function (j) {
+    if (!j.ok) {
+      if (/登入已失效/.test(j.error || '')) { setGateToken(''); showGate(''); }
+      throw new Error(j.error);
+    }
+    if (j.gateToken) setGateToken(j.gateToken);
+    return j.data;
+  });
+}
+$('gateBtn').onclick = function () {
+  var pw = $('gatePw').value;
+  if (!pw) return;
+  $('gateBtn').disabled = true;
+  call('login', { password: pw }).then(function () { hideGate(); $('gatePw').value = ''; })
+    .catch(function (e) { $('gateErr').textContent = e.message; })
+    .then(function () { $('gateBtn').disabled = false; });
+};
+$('gatePw').onkeydown = function (e) { if (e.key === 'Enter') $('gateBtn').click(); };
+if (!getGateToken()) showGate(''); else hideGate();
 function msg(el, t, bad) { $(el).textContent = t; $(el).className = 'msg' + (bad ? ' err' : ''); }
 
 /* ---- 選照片 ---- */
